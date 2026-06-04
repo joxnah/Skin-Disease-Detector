@@ -1,5 +1,26 @@
-venv/
-models/
-data/
+# Byte-compiled / optimized / DLL files
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Data and Models
+data/raw/*
+!data/raw/HAM10000_metadata.csv
+data/train/
+data/val/
+data/test/
+data/*.csv
+# model files tracked via Git LFS instead
+
+# OS files
+.DS_Store
+Thumbs.db

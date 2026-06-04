@@ -1,176 +1,179 @@
-# 🔬 Skin Disease Detector
+# Skin Disease Detector — Multi-Modal AI Classification
 
-An AI-powered skin lesion classification app built with PyTorch and Streamlit. Upload or photograph a skin lesion and get an instant prediction across 5 common skin conditions.
-
-> ⚠️ **Medical Disclaimer:** This project is for **educational purposes only** and is NOT a substitute for professional medical advice. Always consult a qualified dermatologist for any skin concerns.
+A medical computer vision project that classifies dermoscopic skin lesion images into 5 categories using a multi-modal late-fusion approach: a PyTorch CNN image model combined with a Random Forest trained on patient demographic metadata.
 
 ---
 
-## 🧠 How It Works
-
-The model uses **transfer learning** on top of **MobileNetV2** (pretrained on ImageNet). Only the classifier head is trained — the base feature extractor is frozen — which makes training fast even on CPU.
-
-**Dataset:** [HAM10000](https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000) — 10,000+ dermatoscopic images.
-
-**5 Detected Conditions:**
-
-| Class | Label | Type |
-|---|---|---|
-| Melanocytic Nevus | Common mole | 🟢 Benign |
-| Melanoma | Skin cancer | 🔴 Dangerous |
-| Benign Keratosis | Seborrheic keratosis | 🟢 Benign |
-| Basal Cell Carcinoma | Skin cancer | 🔴 Cancerous |
-| Actinic Keratoses | Pre-cancerous lesion | ⚠️ Pre-cancerous |
+> **Disclaimer:** This application is for educational and research purposes only. It is not a certified medical device and must never replace professional clinical diagnosis. Always consult a qualified dermatologist for any skin health concern.
 
 ---
 
-## 📁 Project Structure
+## What It Does
+
+1. Accepts a dermoscopic image (upload or camera) and optional patient metadata (age, sex, lesion site).
+2. Runs three parallel inference paths: a CNN image model, a tabular Random Forest, and a late-fusion ensemble combining both (80% image / 20% demographic).
+3. Displays confidence scores per class, a clinical severity rating, and a recommended action.
+4. Escalates to a melanoma warning if the ensemble melanoma probability exceeds a configurable threshold.
+
+---
+
+## Target Classes
+
+| Code | Condition | Severity |
+|:---:|:---|:---:|
+| `mel` | Melanoma | Dangerous / Malignant |
+| `bcc` | Basal Cell Carcinoma | Cancerous |
+| `akiec` | Actinic Keratosis | Pre-cancerous |
+| `bkl` | Benign Keratosis | Benign |
+| `nv` | Melanocytic Nevus (Mole) | Benign |
+
+---
+
+## Project Structure
 
 ```
 skin-disease-detector/
+├── 01_download_data.py          # Dataset download, balancing, and train/val/test split
+├── 02_train_model.py            # CNN transfer learning training pipeline (Phase 1 + fine-tune)
+├── 02_train_tabular_ensemble.py # Random Forest tabular model + late-fusion evaluation
 ├── app/
-│   └── app.py                # Streamlit web app
-├── data/                     # Auto-populated after Step 1
-│   ├── raw/                  # Place HAM10000 files here
-│   ├── train/
-│   ├── val/
-│   └── test/
-├── models/                   # Auto-populated after Step 2
-│   ├── best_model.pth
+│   └── app.py                   # Streamlit multi-modal inference dashboard
+├── data/
+│   ├── raw/                     # HAM10000 raw images + metadata CSV (manual download)
+│   ├── train/                   # Organized training split by class (80%)
+│   ├── val/                     # Validation split (10%)
+│   ├── test/                    # Test split (10%)
+│   ├── train_metadata.csv       # Demographic metadata aligned to train split
+│   ├── val_metadata.csv
+│   └── test_metadata.csv
+├── models/
+│   ├── best_model.pth           # Best CNN weights (saved by validation accuracy)
+│   ├── best_tabular_model.joblib
+│   ├── tabular_pipeline.joblib  # Fitted preprocessing pipeline for tabular features
 │   ├── class_names.json
+│   ├── model_info.json          # Records which CNN backbone was used
 │   ├── training_curves.png
-│   └── confusion_matrix.png
-├── 01_download_data.py       # Data preparation script
-├── 02_train_model.py         # Model training script
+│   ├── confusion_matrix.png
+│   ├── roc_auc_curves.png       # Tri-model ROC comparison
+│   └── clinical_safety_audit.json
 └── requirements.txt
 ```
 
 ---
 
-## 🚀 Getting Started
+## Setup
 
-### 1. Clone the repo
+### 1. Create virtual environment
 
-```bash
-git clone https://github.com/joxnah/Skin-Disease-Detector.git
-cd Skin-Disease-Detector
-```
-
-### 2. Create a virtual environment
-
-```bash
+```powershell
 python -m venv venv
-
-# Windows
 venv\Scripts\activate
-
-# macOS / Linux
-source venv/bin/activate
 ```
 
-### 3. Install dependencies
+### 2. Install dependencies
 
-```bash
+PyTorch must be installed with the CUDA build separately — the default `pip install torch` gives the CPU-only version.
+
+```powershell
+# Install PyTorch with CUDA 12.8 support (for NVIDIA GPUs)
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+
+# Install remaining dependencies
 pip install -r requirements.txt
 ```
 
----
+Verify GPU is detected:
 
-## 📦 Step 1 — Download & Prepare Data
-
-The model trains on the **HAM10000** dataset from Kaggle. You need a free Kaggle account to download it.
-
-1. Go to: https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000
-2. Click **Download** and extract the ZIP
-3. Copy the following into `data/raw/`:
-   - `HAM10000_metadata.csv`
-   - All `.jpg` images (from `HAM10000_images_part_1` and `HAM10000_images_part_2`)
-
-4. Run the data preparation script:
-
-```bash
-python 01_download_data.py
+```powershell
+python -c "import torch; print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0))"
 ```
 
-This splits the images into `train/`, `val/`, and `test/` folders (80/10/10 split, up to 600 images per class).
+### 3. Download the dataset
+
+This project uses the [HAM10000 dataset](https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000).
+
+**Option A — Kaggle API (automatic):**
+1. Go to your Kaggle account → API → Create New API Token.
+2. Place `kaggle.json` in `C:\Users\<username>\.kaggle\`.
+3. Run `python 01_download_data.py` — it will download and extract automatically.
+
+**Option B — Manual:**
+1. Download the dataset ZIP from Kaggle (~5.2 GB).
+2. Extract and place the following inside `data/raw/`:
+   - `HAM10000_metadata.csv`
+   - All `.jpg` images (from `HAM10000_images_part_1` and `HAM10000_images_part_2`)
+3. Run `python 01_download_data.py`.
+
+The script caps each class at 600 images and splits into 80/10/10 train/val/test, then saves matching demographic metadata CSVs.
 
 ---
 
-## 🏋️ Step 2 — Train the Model
+## Training
 
-```bash
+### Step 1 — Train the CNN image model
+
+```powershell
 python 02_train_model.py
 ```
 
-Training runs for **20 epochs** using Adam optimizer with a learning rate scheduler. It will automatically use your GPU if one is available (CUDA), otherwise falls back to CPU.
+Default: MobileNetV2, 8 epochs head-only + 12 epochs full fine-tune.
 
-After training you'll find in `models/`:
-- `best_model.pth` — the best checkpoint by validation accuracy
-- `class_names.json` — class label mapping
-- `training_curves.png` — loss & accuracy plots
-- `confusion_matrix.png` — per-class breakdown
+Available arguments:
 
-**Expected training time:** ~10–30 minutes on GPU, longer on CPU.
+| Argument | Default | Description |
+|:---|:---:|:---|
+| `--model` | `mobilenet_v2` | Backbone: `mobilenet_v2`, `resnet18`, `efficientnet_b0` |
+| `--epochs-head` | `8` | Phase 1 epochs (classifier head only, base frozen) |
+| `--epochs-fine` | `12` | Phase 2 epochs (all layers unfrozen, lower LR) |
+| `--lr-head` | `1e-3` | Learning rate for Phase 1 |
+| `--lr-fine` | `1e-5` | Learning rate for Phase 2 |
+| `--tune` | off | Run a quick hyperparameter search before training |
+| `--num-workers` | `2` | DataLoader worker count (use `0` if you get multiprocessing errors on Windows) |
+
+Example:
+
+```powershell
+python 02_train_model.py --model efficientnet_b0 --epochs-head 10 --epochs-fine 15
+```
+
+Outputs saved to `models/`: best weights, training curves, confusion matrix, and per-class ROC/AUC curves.
+
+### Step 2 — Train the tabular ensemble
+
+Requires the CNN model from Step 1 to already exist.
+
+```powershell
+python 02_train_tabular_ensemble.py
+```
+
+This trains a 150-tree balanced Random Forest on age, sex, and anatomical site using stratified 5-fold cross-validation, then evaluates all three systems (image-only, tabular-only, late-fusion ensemble) on the test set. Also runs a melanoma false-negative rate audit and a demographic subgroup fairness analysis.
+
+Outputs: `best_tabular_model.joblib`, `tabular_pipeline.joblib`, `roc_auc_curves.png`, `clinical_safety_audit.json`.
 
 ---
 
-## 🌐 Step 3 — Run the Web App
+## Running the App
 
-```bash
+Both model files (`best_model.pth` and `best_tabular_model.joblib`) must exist before launching.
+
+```powershell
 streamlit run app/app.py
 ```
 
-Then open your browser at **http://localhost:8501**
+Open `http://localhost:8501` in your browser.
 
-The app lets you:
-- 📱 Take a photo directly with your smartphone camera
-- 📁 Upload an existing image (JPG, PNG, BMP)
-- See the **predicted condition**, **confidence score**, and a **breakdown for all 5 classes**
-
----
-
-## ⚙️ Requirements
-
-- Python 3.8+
-- PyTorch (CPU or CUDA)
-- See `requirements.txt` for the full list:
-
-```
-torch
-torchvision
-numpy
-pandas
-matplotlib
-scikit-learn
-streamlit
-opencv-python
-Pillow
-```
+**App features:**
+- Upload or capture a dermoscopic image
+- Enter patient age, sex, and lesion site
+- View predictions from all three models side-by-side
+- Configurable melanoma sensitivity escalation threshold (sidebar)
+- Clinical guidance and condition descriptions per prediction
+- Fitzpatrick skin tone bias warning (HAM10000 skews toward fair skin types I–III)
 
 ---
 
-## 📊 Model Architecture
+## Known Limitations
 
-```
-MobileNetV2 (frozen, pretrained on ImageNet)
-    └── Custom Classifier Head
-        ├── Dropout(0.3)
-        ├── Linear(1280 → 128)
-        ├── ReLU
-        ├── Dropout(0.3)
-        └── Linear(128 → 5)
-```
-
-Input images are resized to **224×224** and normalized with ImageNet mean/std.
-
-Training augmentations: horizontal/vertical flip, rotation (±20°), color jitter.
-
----
-
-## 🤝 Contributing
-
-Pull requests are welcome! If you find a bug or want to improve the model or UI, feel free to open an issue or submit a PR.
-
----
-
-*Built with PyTorch & Streamlit — AI Olympiad student project.*
+- **Dataset bias:** HAM10000 predominantly represents Fitzpatrick skin types I–III. Performance on darker skin tones is not validated.
+- **GPU requirement for fast training:** CPU training is possible but slow. Install the CUDA build of PyTorch for GPU acceleration.
+- **Windows multiprocessing:** If DataLoader errors occur, pass `--num-workers 0` to the training script.
