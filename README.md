@@ -1,4 +1,4 @@
-# Skin Disease Detector — Multi-Modal AI Classification
+# Dermify — Multi-Modal AI Classification
 
 A medical computer vision project that classifies dermoscopic skin lesion images into 5 categories using a multi-modal late-fusion approach: a PyTorch CNN image model combined with a Random Forest trained on patient demographic metadata.
 
